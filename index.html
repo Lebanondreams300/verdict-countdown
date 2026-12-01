@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Verdict">
+  <meta name="description" content="Countdown to 29 December 2026">
+  <title>Verdict Countdown</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --text: #f4f1ea;
+      --muted: #8f8a80;
+      --gold: #e8c45c;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+    }
+    main {
+      width: min(100%, 28rem);
+      text-align: center;
+    }
+    .days {
+      margin: 0;
+      font-size: clamp(6rem, 32vw, 10rem);
+      font-weight: 700;
+      letter-spacing: -0.05em;
+      line-height: 0.9;
+      font-variant-numeric: tabular-nums;
+    }
+    .days.message {
+      font-size: clamp(2.1rem, 9vw, 3.4rem);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--gold);
+    }
+    .label {
+      margin: 1.1rem 0 0;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+    .hms {
+      margin: 1.35rem 0 0;
+      font-size: 1.05rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .hms span {
+      color: var(--muted);
+      font-weight: 400;
+      letter-spacing: 0.04em;
+    }
+    .date {
+      margin: 2.4rem 0 0;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p id="days" class="days">—</p>
+    <p id="label" class="label">Days until verdict</p>
+    <p id="hms" class="hms"></p>
+    <p class="date">Tuesday 29 December 2026</p>
+  </main>
+  <script>
+    (function () {
+      const TZ = "Asia/Beirut";
+      const VERDICT = { year: 2026, month: 12, day: 29 };
+
+      const daysEl = document.getElementById("days");
+      const labelEl = document.getElementById("label");
+      const hmsEl = document.getElementById("hms");
+
+      function partsInTz(date) {
+        const map = {};
+        for (const part of new Intl.DateTimeFormat("en-US", {
+          timeZone: TZ,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23"
+        }).formatToParts(date)) {
+          if (part.type !== "literal") map[part.type] = part.value;
+        }
+        return {
+          year: +map.year,
+          month: +map.month,
+          day: +map.day,
+          hour: +map.hour,
+          minute: +map.minute,
+          second: +map.second
+        };
+      }
+
+      function utcMsForTzWall(year, month, day, hour, minute, second) {
+        let guess = Date.UTC(year, month - 1, day, hour, minute, second);
+        for (let i = 0; i < 4; i++) {
+          const p = partsInTz(new Date(guess));
+          const actual = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+          const wanted = Date.UTC(year, month - 1, day, hour, minute, second);
+          guess += wanted - actual;
+        }
+        return guess;
+      }
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function tick() {
+        const now = new Date();
+        const today = partsInTz(now);
+        const dayCount = Math.round(
+          (Date.UTC(VERDICT.year, VERDICT.month - 1, VERDICT.day) -
+            Date.UTC(today.year, today.month - 1, today.day)) / 86400000
+        );
+
+        if (dayCount < 0) {
+          daysEl.textContent = "Verdict date passed";
+          daysEl.classList.add("message");
+          labelEl.classList.add("hidden");
+          hmsEl.classList.add("hidden");
+          hmsEl.textContent = "";
+          return;
+        }
+
+        if (dayCount === 0) {
+          daysEl.textContent = "Verdict day";
+          daysEl.classList.add("message");
+          labelEl.classList.add("hidden");
+          hmsEl.classList.add("hidden");
+          hmsEl.textContent = "";
+          return;
+        }
+
+        const next = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+        const nextMidnight = utcMsForTzWall(
+          next.getUTCFullYear(),
+          next.getUTCMonth() + 1,
+          next.getUTCDate(),
+          0, 0, 0
+        );
+        let remain = Math.max(0, nextMidnight - now.getTime());
+        const hours = Math.floor(remain / 3600000);
+        remain -= hours * 3600000;
+        const minutes = Math.floor(remain / 60000);
+
+        daysEl.textContent = String(dayCount);
+        daysEl.classList.remove("message");
+        labelEl.classList.remove("hidden");
+        hmsEl.classList.remove("hidden");
+        hmsEl.innerHTML =
+          pad(hours) + " <span>hours</span>  " +
+          pad(minutes) + " <span>minutes</span>";
+      }
+
+      tick();
+      setInterval(tick, 1000);
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js");
+      }
+    })();
+  </script>
+</body>
+</html>
